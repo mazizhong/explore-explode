@@ -1,0 +1,8 @@
+MLU692-M9, firmware 1.0.1, driver 7.1.9, logical device 0
+cncc 5.8.3 mlvm 1.5 clang version 11.1.0
+Target: x86_64-pc-linux-gnu
+cnperf-cli 6.8.2 2b53d4418
+44e0a496f683833623334e24b85ffc10b0604b3e
+30338a7983c6eea070bc133e5f6410b7eaedca2366322f2ffc5574f0b430a774  experiments/mv-trans-pipeline/bench.mlu
+ae023a218bf230f0279485e08c44fbac152596b6b248087045a454bc05c78da1  experiments/mv-trans-latency/bench.mlu
+cbf5e8af45b7216186fdab96ebe92a753be20b96d2e042df2bf0d1a8874a134c  extension.mlu

@@ -1,0 +1,140 @@
+#include <cnrt.h>
+#include <sys/time.h>
+
+#include <cstdio>
+#include <cstdlib>
+#include <vector>
+
+#ifndef TRANSPOSE_ROWS
+#define TRANSPOSE_ROWS 256
+#endif
+#ifndef TRANSPOSE_DST_OFFSET_BYTES
+#define TRANSPOSE_DST_OFFSET_BYTES 0
+#endif
+constexpr int rows = TRANSPOSE_ROWS;
+static_assert(rows > 0);
+constexpr int dst_offset = TRANSPOSE_DST_OFFSET_BYTES / sizeof(unsigned short);
+static_assert(TRANSPOSE_DST_OFFSET_BYTES >= 0 && TRANSPOSE_DST_OFFSET_BYTES % 2 == 0);
+constexpr int cols = 128;
+constexpr int count = rows * cols;
+constexpr int bytes = count * sizeof(unsigned short);
+enum Mode { empty, g2s, transpose, both };
+
+__mlu_func__ void load(unsigned short *sram, const unsigned short *gdram) {
+    // Explicitly issue on the IPU executing this branch.
+    asm volatile("ld.nopred.stride.async.sram.gdram.io0 [%0], [%1], %2, %2, %2, 0;"
+                 :: "r"(sram), "r"(gdram), "r"(bytes) : "memory");
+}
+
+__mlu_func__ void trans(unsigned short *nram, const unsigned short *sram) {
+#ifdef TRANSPOSE_DESCRIPTOR
+    asm volatile("trans.tiling.async.nram.sram.b16 [%0], [%1], " TRANSPOSE_DESCRIPTOR ";"
+                 :: "r"(nram), "r"(sram) : "memory");
+#else
+    asm volatile("trans.tiling.async.nram.sram.b16 [%0], [%1], "
+                 "256, %2, 256, 1, 0, 1, 0, 1, 0, 1, 0, "
+                 "%3, 128, %3, 1, 0, 1, 0, 1, 0, 1, 0;"
+                 :: "r"(nram), "r"(sram), "i"(rows), "i"(rows * 2) : "memory");
+#endif
+}
+
+template <Mode mode>
+__mlu_global__ void measure(const unsigned short *inputs, unsigned short *witness,
+                            long long *elapsed_us, int repeats) {
+    __mlu_shared__ unsigned short sram[count];
+    __nram__ unsigned short storage[count + dst_offset];
+    unsigned short *nram = storage + dst_offset;
+    if (!__is_ipu() || coreId != 0) return;
+
+    // All modes have the same untimed operations. Seed NRAM with poison.
+    load(sram, inputs + count);
+    __sync_io();
+    trans(nram, sram);
+    __sync_move();
+    load(sram, mode == transpose ? inputs : inputs + count);
+    __sync_io();
+
+    timeval start, end;
+    gettimeofday(&start, nullptr);
+    for (int i = 0; i < repeats; ++i) {
+        if constexpr (mode == g2s || mode == both) load(sram, inputs);
+        __sync_io();
+        if constexpr (mode == transpose || mode == both) trans(nram, sram);
+        __sync_move();
+    }
+    gettimeofday(&end, nullptr);
+    __memcpy(witness, nram, bytes, NRAM2GDRAM);
+    trans(nram, sram);
+    __sync_move();
+    __memcpy(witness + count, nram, bytes, NRAM2GDRAM);
+    *elapsed_us = (end.tv_sec - start.tv_sec) * 1000000LL + end.tv_usec - start.tv_usec;
+}
+
+#define CHECK(call) do { auto status = (call); if (status != cnrtSuccess) { \
+    std::fprintf(stderr, "%s: %d\n", #call, status); return 1; } } while (false)
+
+int main(int argc, char **argv) {
+    if (argc != 4) {
+        std::fprintf(stderr, "usage: %s repeats samples device_id\n", argv[0]);
+        return 2;
+    }
+    const int repeats = std::atoi(argv[1]);
+    const int samples = std::atoi(argv[2]);
+    const int device = std::atoi(argv[3]);
+    if (repeats <= 0 || samples <= 0 || device < 0) return 2;
+
+    CHECK(cnrtSetDevice(device));
+    cnrtQueue_t queue;
+    CHECK(cnrtQueueCreate(&queue));
+    unsigned short *inputs, *witness;
+    long long *elapsed;
+    CHECK(cnrtMalloc(reinterpret_cast<void **>(&inputs), 2 * bytes));
+    CHECK(cnrtMalloc(reinterpret_cast<void **>(&witness), 2 * bytes));
+    CHECK(cnrtMalloc(reinterpret_cast<void **>(&elapsed), sizeof(*elapsed)));
+
+    std::vector<unsigned short> input(2 * count), output(2 * count);
+    for (int i = 0; i < count; ++i) {
+        input[i] = 0x3c00 + ((static_cast<unsigned>(i) * 2654435761u) >> 21);
+        input[count + i] = input[i] ^ 0x8000;
+    }
+    CHECK(cnrtMemcpy(inputs, input.data(), 2 * bytes, cnrtMemcpyHostToDev));
+
+    constexpr const char *names[] = {"empty", "g2s", "transpose", "both"};
+    const cnrtDim3_t dim = {4, 1, 1};
+    std::puts("repeats,sample,mode,elapsed_us,nram_ok,sram_ok");
+    for (int sample = -1; sample < samples; ++sample) {
+        for (int index = 0; index < 4; ++index) {
+            // Rotate measurement order. Keep the warmup in the CSV for PMU pairing.
+            const Mode mode = static_cast<Mode>((index + sample + 1) % 4);
+#define RUN(m) measure<m><<<dim, cnrtFuncTypeUnion1, queue>>>(inputs, witness, elapsed, repeats)
+            switch (mode) {
+            case empty: RUN(empty); break;
+            case g2s: RUN(g2s); break;
+            case transpose: RUN(transpose); break;
+            case both: RUN(both); break;
+            }
+#undef RUN
+            CHECK(cnrtQueueSync(queue));
+            long long elapsed_us;
+            CHECK(cnrtMemcpy(&elapsed_us, elapsed, sizeof(elapsed_us), cnrtMemcpyDevToHost));
+            CHECK(cnrtMemcpy(output.data(), witness, 2 * bytes, cnrtMemcpyDevToHost));
+            bool nram_ok = true;
+            bool sram_ok = true;
+            for (int i = 0; i < count; ++i) {
+                const int src = (i % rows) * cols + i / rows;
+                const int nram_offset = mode == both || mode == transpose ? 0 : count;
+                const int sram_offset = mode == empty ? count : 0;
+                nram_ok &= output[i] == input[src + nram_offset];
+                sram_ok &= output[count + i] == input[src + sram_offset];
+            }
+            std::printf("%d,%d,%s,%lld,%d,%d\n", repeats, sample, names[mode],
+                        elapsed_us, nram_ok, sram_ok);
+            std::fflush(stdout);
+            if (!nram_ok || !sram_ok) return 1;
+        }
+    }
+    CHECK(cnrtFree(elapsed));
+    CHECK(cnrtFree(witness));
+    CHECK(cnrtFree(inputs));
+    CHECK(cnrtQueueDestroy(queue));
+}

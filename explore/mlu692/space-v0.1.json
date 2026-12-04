@@ -1,0 +1,19 @@
+{
+  "version": "mlu692-m9-single-ipu-v0.1",
+  "device": "MLU692-M9",
+  "arch": "mtp_617",
+  "status": "explore_prior",
+  "nram_budget_bytes": 491520,
+  "nram_alignment_bytes": 128,
+  "issue_interval_ns": 1.0,
+  "sync_overhead_ns": 0.0,
+  "queue_depth": null,
+  "pv_release_ns": 0.0,
+  "transpose": {
+    "8192": {"latency_ns": 180.5, "interval_ns": 75.3},
+    "16384": {"latency_ns": 239.0, "interval_ns": 142.7},
+    "32768": {"latency_ns": 359.5, "interval_ns": 265.6}
+  },
+  "add_ns": {"8192": 37.4, "16384": 44.025, "32768": 61.725},
+  "io": {"latency_ns": 1000.0, "bytes_per_ns": 16.0}
+}

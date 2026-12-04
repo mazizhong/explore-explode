@@ -1,0 +1,12 @@
+--- bench.mlu
++++ bench.mlu
+@@ -126,7 +126,9 @@
+ #define LAUNCH(m, n) measure<m, n><<<dim, cnrtFuncTypeBlock, queue>>>(src, dst, time, elements, tiles, adds)
+         if (mode == 'm' && slots == 1) { LAUNCH(0, 1); }
+         else if (mode == 'm' && slots == 2) { LAUNCH(0, 2); }
++        else if (mode == 'm' && slots == 3) { LAUNCH(0, 3); }
+         else if (mode == 'm' && slots == 4) { LAUNCH(0, 4); }
++        else if (mode == 'm' && slots == 6) { LAUNCH(0, 6); }
+         else if (mode == 'm' && slots == 8) { LAUNCH(0, 8); }
+         else if (mode == 's' && slots == 2) { LAUNCH(1, 2); }
+         else if (mode == 's' && slots == 3) { LAUNCH(1, 3); }
