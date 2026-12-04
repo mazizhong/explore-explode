@@ -16,7 +16,7 @@ LOGICAL_SLOTS = 3
 PILOT_LENGTHS = (960, 1920, 3840)
 PILOT = (
     Path(__file__).resolve().parents[2]
-    / "experiments/mlu-mv-simd/runs/2026-12-03-pilot.csv"
+    / "tasks/mv-simd/runs/2026-12-03-pilot.csv"
 )
 
 

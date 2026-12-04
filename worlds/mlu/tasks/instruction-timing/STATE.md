@@ -12,4 +12,4 @@ MLU692 单 IPU 的 16 KiB NRAM → NRAM 转置，在原协议下的净耗时中�
 
 ## 实验循环
 
-沿用 `cnagent-skill` `2c0ebf744` 的固定评测、单变量对照、逐轮记录和源码快照方法。每轮先写入假设、适用条件、竞争解释、预测和判据。保留每次尝试的源码哈希、汇编、设备信息、原始输出和失败原因。完成分析后，记录规则的判定和下一条最能消除歧义的实验，再推进下一轮。整 kernel 的 PMU 计数、关闭 profiler 的设备计时与数据见证分别保留。 [cnagent-skill 的每轮实验](../../../cnagent-skill/.claude/skills/add-bangc-op/references/optimization-loop.md#每轮实验)
+沿用 `cnagent-skill` `2c0ebf744` 的固定评测、单变量对照、逐轮记录和源码快照方法。每轮先写入假设、适用条件、竞争解释、预测和判据。保留每次尝试的源码哈希、汇编、设备信息、原始输出和失败原因。完成分析后，记录规则的判定和下一条最能消除歧义的实验，再推进下一轮。整 kernel 的 PMU 计数、关闭 profiler 的设备计时与数据见证分别保留。 [cnagent-skill 的每轮实验](../../../../../cnagent-skill/.claude/skills/add-bangc-op/references/optimization-loop.md#每轮实验)

@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Run on logical MLU device 0. A new directory preserves previous runs.
 lab=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
-src=$(realpath "${MLU_EXPERIMENTS:-$lab/../../../mlu-experiments}")
+src=$(realpath "${MLU_EXPERIMENTS:-$lab/../../../../../mlu-experiments}")
 envrun="$src/env/with-neuware.sh"
 out=$(mktemp -d "${TMPDIR:-/tmp}/e2-mv-prior.XXXXXX")
 printf 'Run directory: %s\n' "$out"

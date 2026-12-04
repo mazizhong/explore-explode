@@ -1,5 +1,7 @@
 # MLU692 单 IPU 的 G2S 与 S2N 转置
 
+新建或恢复任务时，先读[顶层设计与共同上下文](../../../../docs/concept.md)，再读[本世界的先验与任务](../../README.md)，据此选择先验、设计对照并评价结论。
+
 验证对象是单 Cluster 内一个 IPU 处理连续、对齐的 `256 × 128` BF16 块。从 GDRAM 搬 65,536 B 到 SRAM，等整块就绪，再由 MV 转置成 NRAM 中的 `128 × 256`。只搬动 16 位数据位模式。当前探针用 IO 和 MV 的队列同步实现依赖，计时段位于 kernel 内，输入准备、结果回写和 Host launch 位于计时段外。
 
 ## 测量前的预测
@@ -36,8 +38,8 @@ PMU 报告 IO0、IO1、MV 周期及读写字节的匹配差分，同时保留各
 ```bash
 device=0
 out=$(mktemp -d "$PWD/mlu-experiments/.env/build/g2s-trans.XXXXXX")
-bench="$PWD/explore-explode/experiments/mlu-g2s-trans/bench.mlu"
-analyze="$PWD/explore-explode/experiments/mlu-g2s-trans/analyze.py"
+bench="$PWD/explore-explode/worlds/mlu/tasks/g2s-trans/bench.mlu"
+analyze="$PWD/explore-explode/worlds/mlu/tasks/g2s-trans/analyze.py"
 envrun="$PWD/mlu-experiments/env/with-neuware.sh"
 cnmon info > "$out/device-info.txt"
 "$envrun" cncc --version > "$out/cncc-version.txt"
@@ -75,12 +77,12 @@ K = 16, 24, …, 320  T = 164.2684 + 114.7807 × ceil(K / 16)
 - 在第一轮验证中发现 24/32、40/48 KiB 等尺寸的实测耗时成对接近。修订为 16 KiB 阶梯，系数沿用五个 16 KiB 整数倍训练点的线性拟合，8 KiB 单独取训练中位数。在同样的 32 个尺寸上更换进程并将循环次数从 1500 提到 2200，修订公式对各尺寸中位数的最大相对误差为 0.050% 以内。
 - 冻结公式并保存预测后，扩展到全新的 264、272、…、320 KiB。每个尺寸在两次采集中分别测 1500 和 2200 次循环。16 个验证中位数的最大绝对偏差为 0.46 ns，最大相对误差为 0.022% 以内。上述误差衡量同一张卡和同一测量协议下的中位数预测。阶梯的内部硬件成因仍待实验区分。
 
-[每个尺寸的实测、预测和残差](runs/2026-12-03-s2n-size/summary.csv) · [扩展实验的事前预测](runs/2026-12-03-s2n-size/extension-predictions.csv) · [设备、工具链与原始计时文件](runs/2026-12-03-s2n-size/)
+[每个尺寸的实测、预测和残差](runs/2026-12-03-s2n-size/summary.csv) · [扩展实验的事前预测](runs/2026-12-03-s2n-size/extension-predictions.csv) · [设备、工具链与原始计时文件](runs/2026-12-03-s2n-size)
 
 复跑时，在前面的 cncc 命令中传入 `-DTRANSPOSE_ROWS=<行数>`，取行数为 `4 × K`，其余形状参数沿用探针默认值。设备号为 0，每尺寸每轮在独立进程中预热一组后采 9 组，轮换四模式发射次序。初次扫描的宿主源码对行数还有 1024 的编译期上限，扩展至 320 KiB 时移除了该上限，运行目录保留两版 SHA-256。从仓库根目录可复算全部系数和误差。
 
 ```bash
-python3 experiments/mlu-g2s-trans/analyze.py size-sweep experiments/mlu-g2s-trans/runs/2026-12-03-s2n-size
+python3 worlds/mlu/tasks/g2s-trans/analyze.py size-sweep worlds/mlu/tasks/g2s-trans/runs/2026-12-03-s2n-size
 ```
 
 ### 单 IPU 的转置周期与有效字节数

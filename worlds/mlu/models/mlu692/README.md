@@ -1,6 +1,8 @@
 # MLU692-M9 单 IPU 硬件空间 v0.1
 
-本目录把 E² 的 Explore 先验实现为一个指令级模拟器。硬件空间由版本化规则、可分配的资源和合法的状态转换构成。给定一段指令流，模拟器返回可行性、指令轨迹与模拟时间，也可执行数据语义并返回结果。后续 Explode 可以冻结规则文件和 SHA-256，复用同一接口为同语义候选评分。[E² 数学框架](../../docs/formulation.md)
+新建或恢复任务时，先读[顶层设计与共同上下文](../../../../docs/concept.md)，再读[本世界的先验与任务](../../README.md)，据此选择先验、设计对照并评价结论。
+
+本目录把 E² 的 Explore 先验实现为一个指令级模拟器。硬件空间由版本化规则、可分配的资源和合法的状态转换构成。给定一段指令流，模拟器返回可行性、指令轨迹与模拟时间，也可执行数据语义并返回结果。后续 Explode 可以冻结规则文件和 SHA-256，复用同一接口为同语义候选评分。[E² 数学框架](../../../../docs/formulation.md)
 
 ## 空间的表达
 
@@ -32,9 +34,9 @@ Cluster 中的 SRAM/MPU、WRAM、Tensor/LT–CT、CDP/Bank 仲裁、跨核通信
 在 explore-explode 根目录执行，使用 Python 3.10+ 标准库。
 
 ```bash
-python3 -m explore.mlu692.pipeline --schedule pv3 --bytes 16384 --tiles 12 --adds 4 --check --trace /tmp/mlu692-trace.json
-python3 -m explore.mlu692.pipeline --pilot
-python3 -m unittest explore.mlu692.test_simulator
+python3 -m worlds.mlu.models.mlu692.pipeline --schedule pv3 --bytes 16384 --tiles 12 --adds 4 --check --trace /tmp/mlu692-trace.json
+python3 -m worlds.mlu.models.mlu692.pipeline --pilot
+python3 -m unittest worlds.mlu.models.mlu692.test_simulator
 ```
 
 可选调度是 `serial`、`pv2` 和 `pv3`。同一输入序列按固定次序累加到三个逻辑槽，各调度只有 TRANS 物理槽数与同步指令不同。输入搬入、累加区预置及输出回写位于稳态计时区外。CLI 的 `--check` 逐元素对照独立 CPU 参考，`--trace` 导出含标记和分配的 JSON。可复制规则文件，给新文件改版本并用 `--rules path/to/rules.json` 试验一个新假设。
@@ -42,7 +44,7 @@ python3 -m unittest explore.mlu692.test_simulator
 也可直接提交自己的指令流。下面是一条从 GDRAM 加载到 NRAM，再转置并回写的最小程序，P/V 只约束 MV 流，MV 流屏障约束后续回写。
 
 ```python
-from explore.mlu692.simulator import (
+from worlds.mlu.models.mlu692.simulator import (
     LOAD, STORE, TRANS, Barrier, Buffer, Instruction, Program, Rules,
     Signal, Wait, simulate,
 )
@@ -70,11 +72,11 @@ assert result.values["y"] == (1,) * (size // 2)
 
 ## pilot 对照与模型修订
 
-`--pilot` 用 960、1920、3840 份的总时间拟合斜率，比较 16 KiB、4 次累加的模型与历史记录。pilot 的逻辑槽随物理缓冲深度变化，因此下表用于诊断先验，后续验证需要用固定逻辑槽的同语义设备实验。[原始 pilot](../../experiments/mlu-mv-simd/runs/2026-12-03-pilot.csv)
+`--pilot` 用 960、1920、3840 份的总时间拟合斜率，比较 16 KiB、4 次累加的模型与历史记录。pilot 的逻辑槽随物理缓冲深度变化，因此下表用于诊断先验，后续验证需要用固定逻辑槽的同语义设备实验。[原始 pilot](../../tasks/mv-simd/runs/2026-12-03-pilot.csv)
 
 | 调度 | v0.1 模拟 (ns/份) | pilot (ns/份) | 实测减模拟 (ns/份) |
 |---|---:|---:|---:|
 | 双缓冲 P/V | 207.550 | 259.003 | +51.453 |
 | 三缓冲 P/V | 176.100 | 192.708 | +16.608 |
 
-模型内双缓冲的复用距离限制推进速度，三缓冲的斜率达到 SIMD 单流成本。将 `pv_release_ns` 单独设为 15 ns，模型中双缓冲变为 222.550 ns/份，三缓冲仍为 176.100 ns/份。将 `queue_depth` 单独设为 1，两种深度均为 239 ns/份。这些数值是可复跑的敏感性对照。实机部分仍需固定逻辑槽并检查汇编，再用改变同步密度和增加独立 TRANS 的实验区分放行开销、发射受限或共享资源造成的偏差。预测和原始数据使用的模型版本应随各轮记录。[MLU 实验方案](../../experiments/mlu-mv-simd/README.md)
+模型内双缓冲的复用距离限制推进速度，三缓冲的斜率达到 SIMD 单流成本。将 `pv_release_ns` 单独设为 15 ns，模型中双缓冲变为 222.550 ns/份，三缓冲仍为 176.100 ns/份。将 `queue_depth` 单独设为 1，两种深度均为 239 ns/份。这些数值是可复跑的敏感性对照。实机部分仍需固定逻辑槽并检查汇编，再用改变同步密度和增加独立 TRANS 的实验区分放行开销、发射受限或共享资源造成的偏差。预测和原始数据使用的模型版本应随各轮记录。[MLU 实验方案](../../tasks/mv-simd/README.md)

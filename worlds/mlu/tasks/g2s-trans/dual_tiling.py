@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from analyze import MODES
 
 HERE = Path(__file__).resolve().parent
-ENV = HERE.parents[2] / "mlu-experiments/env/with-neuware.sh"
+ENV = HERE.parents[4] / "mlu-experiments/env/with-neuware.sh"
 PROBE = HERE / "bench.mlu"
 OP = "trans.tiling.async.nram.sram.b16"
 EVENTS = ("mv_inst_cycles", "mv_inst_executed")
